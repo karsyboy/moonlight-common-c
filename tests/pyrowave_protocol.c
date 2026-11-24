@@ -174,6 +174,11 @@ int main(void) {
     assert(!(VIDEO_FORMAT_PYROWAVE_HDR & (VIDEO_FORMAT_MASK_MPEG2 | VIDEO_FORMAT_MASK_H263P)));
     assert(!(SCM_MASK_PYROWAVE & (SCM_MASK_H264 | SCM_MASK_HEVC | SCM_MASK_AV1 | SCM_MPEG2 | SCM_H263P |
                                   SCM_MASK_PYROWAVE_LEGACY | SCM_PYROWAVE_RECORD_HDR444)));
+    assert(LiPyroWaveAdvertisedModes(SCM_MASK_PYROWAVE | SCM_H264) == SCM_MASK_PYROWAVE);
+    assert(LiPyroWaveAdvertisedModes(SCM_MASK_PYROWAVE_LEGACY) == SCM_MASK_PYROWAVE);
+    assert(LiPyroWaveAdvertisedModes(SCM_PYROWAVE_LEGACY_444 | SCM_PYROWAVE_RECORD_HDR444) ==
+           (SCM_PYROWAVE_444 | SCM_PYROWAVE_HDR));
+    assert(LiPyroWaveAdvertisedModes(SCM_H264 | SCM_HEVC) == 0);
     // A host with only the legacy bits is PyroWave only with PyroWave's DESCRIBE
     // attributes; it then gets the legacy bitStreamFormat.
     for (int hdr = 0; hdr <= 1; ++hdr) for (int c444 = 0; c444 <= 1; ++c444) {

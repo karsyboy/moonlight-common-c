@@ -136,6 +136,18 @@ static inline PYROWAVE_NEGOTIATION LiNegotiatePyroWave(int formats, int modes, c
     if (!n.format) n.error = "Host does not support the requested PyroWave chroma/HDR profile";
     return n;
 }
+// The PyroWave modes /serverinfo advertises, in current bits, whether the host
+// uses the current or the legacy ones. For checks before DESCRIBE only: a
+// legacy bit may also be an MPEG-2/H.263+ host's, which LiNegotiatePyroWave()
+// tells apart from DESCRIBE.
+static inline int LiPyroWaveAdvertisedModes(int modes) {
+    if (modes & SCM_MASK_PYROWAVE) return modes & SCM_MASK_PYROWAVE;
+    int current = 0;
+    if (modes & SCM_PYROWAVE_LEGACY) current |= SCM_PYROWAVE;
+    if (modes & SCM_PYROWAVE_LEGACY_444) current |= SCM_PYROWAVE_444;
+    if (modes & (SCM_PYROWAVE_LEGACY_HDR | SCM_PYROWAVE_RECORD_HDR444)) current |= SCM_PYROWAVE_HDR;
+    return current;
+}
 static inline int LiSelectPyroWaveFormat(int formats, int modes, const char* sdp) {
     return LiNegotiatePyroWave(formats, modes, sdp).format;
 }
