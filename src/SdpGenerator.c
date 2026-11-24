@@ -1,3 +1,4 @@
+#include "VideoFormats.h"
 #include "Limelight-internal.h"
 #include "AudioQuality.h"
 #include "PyroWave.h"
@@ -447,7 +448,8 @@ static PSDP_OPTION getAttributesList(char*urlSafeAddr) {
         err |= addAttributeString(&optionHead, "x-nv-video[0].videoEncoderSlicesPerFrame", payloadStr);
 
         if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
-            err |= addAttributeString(&optionHead, "x-nv-vqos[0].bitStreamFormat", "3");
+            err |= addAttributeString(&optionHead, "x-nv-vqos[0].bitStreamFormat",
+                                      NegotiatedPyroWaveLegacyWire ? PYROWAVE_LEGACY_BITSTREAM_FORMAT : PYROWAVE_BITSTREAM_FORMAT);
             err |= addAttributeString(&optionHead, "x-ss-pyrowave.bitstream", PYROWAVE_BITSTREAM_ID);
             if (LiGetPyroWaveDialect() == PYROWAVE_DIALECT_RECORD_FRAMED) {
                 err |= addAttributeString(&optionHead, "x-ss-pyrowave.dialect", "record-framed");
@@ -463,8 +465,13 @@ static PSDP_OPTION getAttributesList(char*urlSafeAddr) {
                 err |= addAttributeString(&optionHead, PYROWAVE_FEC_BLOCKS_ATTRIBUTE, PYROWAVE_EXTENDED_FEC_BLOCKS_VALUE);
             }
         }
-        else if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_AV1) {
-            err |= addAttributeString(&optionHead, "x-nv-vqos[0].bitStreamFormat", "2");
+        else if (NegotiatedVideoFormat & (VIDEO_FORMAT_MASK_AV1 | VIDEO_FORMAT_MASK_MPEG2 | VIDEO_FORMAT_MASK_H263P)) {
+            // Sunshine codec extensions use GameStream framing and shared wire identifiers.
+            snprintf(payloadStr, sizeof(payloadStr), "%d", getVideoBitStreamFormat(NegotiatedVideoFormat));
+            if (NegotiatedVideoFormat & (VIDEO_FORMAT_MASK_MPEG2 | VIDEO_FORMAT_MASK_H263P)) {
+                err |= addAttributeString(&optionHead, "x-nv-clientSupportHevc", "0");
+            }
+            err |= addAttributeString(&optionHead, "x-nv-vqos[0].bitStreamFormat", payloadStr);
         }
         else if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_H265) {
             err |= addAttributeString(&optionHead, "x-nv-clientSupportHevc", "1");

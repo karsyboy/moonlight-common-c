@@ -88,6 +88,10 @@ typedef struct _LENTRY_INTERNAL {
 #define HEVC_NAL_TYPE_FILLER 38
 #define HEVC_NAL_TYPE_SEI 39
 
+static bool isBitstreamPassthroughFormat(void) {
+    return NegotiatedVideoFormat & (VIDEO_FORMAT_MASK_AV1 | VIDEO_FORMAT_MASK_MPEG2 | VIDEO_FORMAT_MASK_H263P);
+}
+
 // Init
 void initializeVideoDepacketizer(int pktSize) {
     PltCreateMutex(&stateLock);
@@ -262,8 +266,8 @@ void validateDecodeUnitForPlayback(PDECODE_UNIT decodeUnit) {
             LC_ASSERT_VT(decodeUnit->bufferList->next->next->bufferType == BUFFER_TYPE_PPS);
             LC_ASSERT_VT(decodeUnit->bufferList->next->next->next != NULL);
         }
-        else if (NegotiatedVideoFormat & (VIDEO_FORMAT_MASK_AV1 | VIDEO_FORMAT_MASK_PYROWAVE)) {
-            // Opaque bitstreams are passed through without Annex B parsing.
+        else if (isBitstreamPassthroughFormat() || (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE)) {
+            // AV1, MPEG-2, H.263+ and PyroWave are passed through without Annex B parsing.
             LC_ASSERT_VT(decodeUnit->bufferList->bufferType == BUFFER_TYPE_PICDATA ||
                          (LiGetPyroWaveDialect() == PYROWAVE_DIALECT_RECORD_FRAMED && decodeUnit->bufferList->bufferType == BUFFER_TYPE_RECORD_START));
         }

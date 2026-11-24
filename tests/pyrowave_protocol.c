@@ -162,7 +162,28 @@ int main(void) {
         assert(n.dialect == PYROWAVE_DIALECT_RECORD_FRAMED && n.format == f);
         PYROWAVE_VIDEO_PROFILE profile = LiPyroWaveProfile(n.format);
         assert(profile.chroma444 == c444 && profile.hdr10 == hdr && profile.bitDepth == (hdr ? 10 : 8));
-        if (hdr && c444) assert(!LiSelectPyroWaveFormat(f, modes, records));
+        // A legacy record host aliases HDR 4:4:4; a current host's HDR bit is orthogonal.
+        const int legacyModes = SCM_MASK_PYROWAVE_LEGACY | SCM_H264;
+        if (hdr && c444) assert(!LiSelectPyroWaveFormat(f, legacyModes, records));
+        n = LiNegotiatePyroWave(f, legacyModes | SCM_PYROWAVE_RECORD_HDR444, records);
+        assert(n.format == f && n.legacyWire);
+    }
+    // PyroWave's bits overlap no upstream codec bit, MPEG-2 and H.263+ included.
+    assert(!(VIDEO_FORMAT_MASK_PYROWAVE & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265 | VIDEO_FORMAT_MASK_AV1 |
+                                           VIDEO_FORMAT_MASK_MPEG2 | VIDEO_FORMAT_MASK_H263P)));
+    assert(!(VIDEO_FORMAT_PYROWAVE_HDR & (VIDEO_FORMAT_MASK_MPEG2 | VIDEO_FORMAT_MASK_H263P)));
+    assert(!(SCM_MASK_PYROWAVE & (SCM_MASK_H264 | SCM_MASK_HEVC | SCM_MASK_AV1 | SCM_MPEG2 | SCM_H263P |
+                                  SCM_MASK_PYROWAVE_LEGACY | SCM_PYROWAVE_RECORD_HDR444)));
+    // A host with only the legacy bits is PyroWave only with PyroWave's DESCRIBE
+    // attributes; it then gets the legacy bitStreamFormat.
+    for (int hdr = 0; hdr <= 1; ++hdr) for (int c444 = 0; c444 <= 1; ++c444) {
+        const int f = (c444 ? VIDEO_FORMAT_PYROWAVE_444 : VIDEO_FORMAT_PYROWAVE) | (hdr ? VIDEO_FORMAT_PYROWAVE_HDR : 0);
+        PYROWAVE_NEGOTIATION n = LiNegotiatePyroWave(f, SCM_MASK_PYROWAVE_LEGACY | SCM_H264, v1);
+        assert(n.format == f && n.legacyWire && n.dialect == PYROWAVE_DIALECT_NATIVE_WIRE_V1);
+        n = LiNegotiatePyroWave(f, modes, v1);
+        assert(n.format == f && !n.legacyWire);
+        // An MPEG-2/H.263+ host advertises the legacy bits without PyroWave's attributes.
+        assert(!LiSelectPyroWaveFormat(f, SCM_MPEG2 | SCM_H263P | SCM_H264, "v=0\r\na=rtpmap:96 H264/90000\r\n"));
     }
     const char *invalid[] = {
         "a=x-ss-pyrowave.version:1\na=x-ss-pyrowave.version:1\n",

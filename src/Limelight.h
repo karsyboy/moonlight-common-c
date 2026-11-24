@@ -248,16 +248,18 @@ typedef struct _DECODE_UNIT {
 
 // Passed in StreamConfiguration.supportedVideoFormats to specify supported codecs
 // and to DecoderRendererSetup() to specify selected codec.
-#define VIDEO_FORMAT_H264            0x0001 // H.264 High Profile
-#define VIDEO_FORMAT_H264_HIGH8_444  0x0004 // H.264 High 4:4:4 8-bit Profile
-#define VIDEO_FORMAT_H265            0x0100 // HEVC Main Profile
-#define VIDEO_FORMAT_H265_MAIN10     0x0200 // HEVC Main10 Profile
-#define VIDEO_FORMAT_H265_REXT8_444  0x0400 // HEVC RExt 4:4:4 8-bit Profile
-#define VIDEO_FORMAT_H265_REXT10_444 0x0800 // HEVC RExt 4:4:4 10-bit Profile
-#define VIDEO_FORMAT_AV1_MAIN8       0x1000 // AV1 Main 8-bit profile
-#define VIDEO_FORMAT_AV1_MAIN10      0x2000 // AV1 Main 10-bit profile
-#define VIDEO_FORMAT_AV1_HIGH8_444   0x4000 // AV1 High 4:4:4 8-bit profile
-#define VIDEO_FORMAT_AV1_HIGH10_444  0x8000 // AV1 High 4:4:4 10-bit profile
+#define VIDEO_FORMAT_H264            0x00000001 // H.264 High Profile
+#define VIDEO_FORMAT_H264_HIGH8_444  0x00000004 // H.264 High 4:4:4 8-bit Profile
+#define VIDEO_FORMAT_H265            0x00000100 // HEVC Main Profile
+#define VIDEO_FORMAT_H265_MAIN10     0x00000200 // HEVC Main10 Profile
+#define VIDEO_FORMAT_H265_REXT8_444  0x00000400 // HEVC RExt 4:4:4 8-bit Profile
+#define VIDEO_FORMAT_H265_REXT10_444 0x00000800 // HEVC RExt 4:4:4 10-bit Profile
+#define VIDEO_FORMAT_AV1_MAIN8       0x00001000 // AV1 Main 8-bit profile
+#define VIDEO_FORMAT_AV1_MAIN10      0x00002000 // AV1 Main 10-bit profile
+#define VIDEO_FORMAT_AV1_HIGH8_444   0x00004000 // AV1 High 4:4:4 8-bit profile
+#define VIDEO_FORMAT_AV1_HIGH10_444  0x00008000 // AV1 High 4:4:4 10-bit profile
+#define VIDEO_FORMAT_MPEG2           0x00010000 // MPEG-2/H.262 video (Sunshine protocol extension)
+#define VIDEO_FORMAT_H263P           0x00040000 // H.263+ video (Sunshine protocol extension)
 
 // Setup-only transport choice; reset on each connection. Local format bits
 // remain orthogonal and do not inherit foreign SCM/profile bit semantics.
@@ -271,17 +273,20 @@ const char* LiGetPyroWaveCompatibilityError(void);
 
 // Private Sunshine/Moonlight extension, PyroWave bitstream version 1.
 // HDR is an orthogonal color-metadata requirement, not a bit-depth profile.
-#define VIDEO_FORMAT_PYROWAVE       0x10000
-#define VIDEO_FORMAT_PYROWAVE_444   0x20000
-#define VIDEO_FORMAT_PYROWAVE_HDR   0x40000
+// Above upstream's codec bits: 0x10000 and 0x40000 became MPEG-2 and H.263+.
+#define VIDEO_FORMAT_PYROWAVE       0x01000000
+#define VIDEO_FORMAT_PYROWAVE_444   0x02000000
+#define VIDEO_FORMAT_PYROWAVE_HDR   0x04000000
 
 // Masks for clients to use to match video codecs without profile-specific details.
-#define VIDEO_FORMAT_MASK_H264   0x000F
-#define VIDEO_FORMAT_MASK_H265   0x0F00
-#define VIDEO_FORMAT_MASK_AV1    0xF000
-#define VIDEO_FORMAT_MASK_PYROWAVE 0x30000
-#define VIDEO_FORMAT_MASK_10BIT  0xAA00
-#define VIDEO_FORMAT_MASK_YUV444 0x2CC04
+#define VIDEO_FORMAT_MASK_H264   0x0000000F
+#define VIDEO_FORMAT_MASK_H265   0x00000F00
+#define VIDEO_FORMAT_MASK_AV1    0x0000F000
+#define VIDEO_FORMAT_MASK_MPEG2  0x00010000
+#define VIDEO_FORMAT_MASK_H263P  0x00040000
+#define VIDEO_FORMAT_MASK_PYROWAVE 0x03000000
+#define VIDEO_FORMAT_MASK_10BIT  0x0000AA00
+#define VIDEO_FORMAT_MASK_YUV444 (0x0000CC04 | VIDEO_FORMAT_PYROWAVE_444)
 #define VIDEO_FORMAT_MASK_HDR (VIDEO_FORMAT_MASK_10BIT | VIDEO_FORMAT_PYROWAVE_HDR)
 
 // If set in the renderer capabilities field, this flag will cause audio/video data to
@@ -561,16 +566,29 @@ void LiInitializeConnectionCallbacks(PCONNECTION_LISTENER_CALLBACKS clCallbacks)
 #define SCM_HEVC_REXT10_444 0x00100000 // Sunshine extension
 #define SCM_AV1_HIGH8_444   0x00200000 // Sunshine extension
 #define SCM_AV1_HIGH10_444  0x00400000 // Sunshine extension
-#define SCM_PYROWAVE       0x00800000 // Private Sunshine/Moonlight extension
-#define SCM_PYROWAVE_444   0x01000000 // Private Sunshine/Moonlight extension
-#define SCM_PYROWAVE_HDR   0x02000000 // BT.2020/PQ metadata, either chroma mode
+#define SCM_MPEG2           0x00800000 // Sunshine protocol extension
+#define SCM_H263P           0x02000000 // Sunshine protocol extension
+// PyroWave, a private Sunshine/Moonlight extension. It used 0x00800000,
+// 0x01000000 and 0x02000000 until upstream gave 0x00800000 to MPEG-2 and
+// 0x02000000 to H.263+; hosts still advertise those legacy bits for older
+// clients. Read them only through LiNegotiatePyroWave(), which takes them as
+// PyroWave only when DESCRIBE carries PyroWave's attributes.
+#define SCM_PYROWAVE       0x10000000
+#define SCM_PYROWAVE_444   0x20000000
+#define SCM_PYROWAVE_HDR   0x40000000 // BT.2020/PQ metadata, either chroma mode
+#define SCM_PYROWAVE_LEGACY     0x00800000
+#define SCM_PYROWAVE_LEGACY_444 0x01000000
+#define SCM_PYROWAVE_LEGACY_HDR 0x02000000
 
 #define SCM_MASK_PYROWAVE (SCM_PYROWAVE | SCM_PYROWAVE_444 | SCM_PYROWAVE_HDR)
+#define SCM_MASK_PYROWAVE_LEGACY (SCM_PYROWAVE_LEGACY | SCM_PYROWAVE_LEGACY_444 | SCM_PYROWAVE_LEGACY_HDR)
 
 // SCM masks to identify various codec capabilities
 #define SCM_MASK_H264   (SCM_H264 | SCM_H264_HIGH8_444)
 #define SCM_MASK_HEVC   (SCM_HEVC | SCM_HEVC_MAIN10 | SCM_HEVC_REXT8_444 | SCM_HEVC_REXT10_444)
 #define SCM_MASK_AV1    (SCM_AV1_MAIN8 | SCM_AV1_MAIN10 | SCM_AV1_HIGH8_444 | SCM_AV1_HIGH10_444)
+#define SCM_MASK_MPEG2  SCM_MPEG2
+#define SCM_MASK_H263P  SCM_H263P
 #define SCM_MASK_10BIT  (SCM_HEVC_MAIN10 | SCM_HEVC_REXT10_444 | SCM_AV1_MAIN10 | SCM_AV1_HIGH10_444)
 #define SCM_MASK_YUV444 (SCM_H264_HIGH8_444 | SCM_HEVC_REXT8_444 | SCM_HEVC_REXT10_444 | SCM_AV1_HIGH8_444 | SCM_AV1_HIGH10_444)
 

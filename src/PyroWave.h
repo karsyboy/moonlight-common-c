@@ -39,13 +39,21 @@ static inline PYROWAVE_RECEIVE_LIMIT_STATUS LiPyroWaveReceiveLimitStatus(int64_t
 // The extended FEC block layout (up to 16 blocks per frame, see Video.h).
 #define PYROWAVE_FEC_BLOCKS_ATTRIBUTE "x-ss-pyrowave.fecBlocks"
 #define PYROWAVE_EXTENDED_FEC_BLOCKS_VALUE "16"
+// Record clients' HDR 4:4:4 alias, among the legacy bits (see Limelight.h).
 #define SCM_PYROWAVE_RECORD_HDR444 0x04000000
+// x-nv-vqos[0].bitStreamFormat: 16 since the bits moved; 3 to a legacy host
+// (upstream gave 3 to MPEG-2).
+#define PYROWAVE_BITSTREAM_FORMAT "16"
+#define PYROWAVE_LEGACY_BITSTREAM_FORMAT "3"
 
 typedef struct _PYROWAVE_NEGOTIATION {
     PYROWAVE_DIALECT dialect;
     int format;
     // The host offers the extended FEC block layout (see Video.h); echoed in ANNOUNCE.
     int extendedFecBlocks;
+    // The host advertises only the legacy capability bits: announce the legacy
+    // bitStreamFormat.
+    int legacyWire;
     const char* error;
 } PYROWAVE_NEGOTIATION;
 
@@ -86,7 +94,7 @@ static inline PYROWAVE_VIDEO_PROFILE LiPyroWaveProfile(int format) {
 }
 
 static inline PYROWAVE_NEGOTIATION LiNegotiatePyroWave(int formats, int modes, const char* sdp) {
-    PYROWAVE_NEGOTIATION n = {PYROWAVE_DIALECT_NONE, 0, 0, NULL};
+    PYROWAVE_NEGOTIATION n = {PYROWAVE_DIALECT_NONE, 0, 0, 0, NULL};
     if (!(formats & VIDEO_FORMAT_MASK_PYROWAVE) || !sdp) return n;
     char version[32] = {0}, bitstream[32] = {0}, dialects[96] = {0}, profiles[128] = {0}, fecBlocks[16] = {0};
     int v = LiSdpAttributeValue(sdp, "x-ss-pyrowave.version", version, sizeof(version));
@@ -111,12 +119,19 @@ static inline PYROWAVE_NEGOTIATION LiNegotiatePyroWave(int formats, int modes, c
         // Vibepollo's documented default for clients announcing features bit 1.
         n.dialect = PYROWAVE_DIALECT_RECORD_FRAMED;
     } else { n.error = "Host does not advertise a supported PyroWave dialect and bitstream revision"; return n; }
+    // The SDP proved a PyroWave host, so legacy bits (which upstream now uses
+    // for MPEG-2 and H.263+) mean PyroWave here. A host with the current bits
+    // has HDR orthogonal to chroma; a legacy record host aliases HDR 4:4:4.
+    n.legacyWire = !(modes & SCM_MASK_PYROWAVE);
+    int m420 = n.legacyWire ? SCM_PYROWAVE_LEGACY : SCM_PYROWAVE;
+    int m444 = n.legacyWire ? SCM_PYROWAVE_LEGACY_444 : SCM_PYROWAVE_444;
+    int mHdr = n.legacyWire ? SCM_PYROWAVE_LEGACY_HDR : SCM_PYROWAVE_HDR;
+    int mHdr444 = n.legacyWire && n.dialect == PYROWAVE_DIALECT_RECORD_FRAMED ? SCM_PYROWAVE_RECORD_HDR444 : mHdr;
     int hdr = formats & VIDEO_FORMAT_PYROWAVE_HDR;
-    if ((formats & VIDEO_FORMAT_PYROWAVE_444) && (modes & SCM_PYROWAVE_444)) {
-        int hdrBit = n.dialect == PYROWAVE_DIALECT_NATIVE_WIRE_V1 ? SCM_PYROWAVE_HDR : SCM_PYROWAVE_RECORD_HDR444;
-        if ((!hdr || (modes & hdrBit)) && (!p || LiPyroWaveHasToken(profiles, hdr ? "444-hdr10" : "444-sdr8"))) n.format = VIDEO_FORMAT_PYROWAVE_444 | hdr;
+    if ((formats & VIDEO_FORMAT_PYROWAVE_444) && (modes & m444)) {
+        if ((!hdr || (modes & mHdr444)) && (!p || LiPyroWaveHasToken(profiles, hdr ? "444-hdr10" : "444-sdr8"))) n.format = VIDEO_FORMAT_PYROWAVE_444 | hdr;
     }
-    if (!n.format && (formats & VIDEO_FORMAT_PYROWAVE) && (modes & SCM_PYROWAVE) && (!hdr || (modes & SCM_PYROWAVE_HDR)) && (!p || LiPyroWaveHasToken(profiles, hdr ? "420-hdr10" : "420-sdr8")))
+    if (!n.format && (formats & VIDEO_FORMAT_PYROWAVE) && (modes & m420) && (!hdr || (modes & mHdr)) && (!p || LiPyroWaveHasToken(profiles, hdr ? "420-hdr10" : "420-sdr8")))
         n.format = VIDEO_FORMAT_PYROWAVE | hdr;
     if (!n.format) n.error = "Host does not support the requested PyroWave chroma/HDR profile";
     return n;
