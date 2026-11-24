@@ -50,6 +50,14 @@ packet metadata. It is zero on native/conventional frames. Local PyroWave format
 bits must not be confused with Nonary's local bit assignments. HTTP HDR444
 translation depends on the negotiated dialect and terminates at this boundary.
 
+PyroWave's HTTP capability bits are `SCM_PYROWAVE` (`0x10000000`),
+`SCM_PYROWAVE_444` (`0x20000000`) and `SCM_PYROWAVE_HDR` (`0x40000000`), with
+`bitStreamFormat` 16. Before 2026-11 they were `0x00800000`, `0x01000000`,
+`0x02000000` and `bitStreamFormat` 3, which upstream now assigns to MPEG-2 and
+H.263+. `LiNegotiatePyroWave` reads those legacy bits only once DESCRIBE has
+shown PyroWave's attributes, and then announces 3 (`NegotiatedPyroWaveLegacyWire`);
+`LiPyroWaveAdvertisedModes` maps either set for checks made before DESCRIBE.
+
 Configure CMake with `PYROWAVE_PROTOCOL_TESTS=ON` and
 `CONTROLLER_PROTOCOL_TESTS=ON`, then run CTest. Fixtures cover native preference,
 record profiles, invalid/duplicate/revision capabilities, complete opaque frame
