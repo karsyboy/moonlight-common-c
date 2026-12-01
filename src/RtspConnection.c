@@ -961,6 +961,7 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
     pyrowaveDialect = PYROWAVE_DIALECT_NONE;
     NegotiatedPyroWaveExtendedFecBlocks = false;
     NegotiatedPyroWaveLegacyWire = false;
+    NegotiatedPyroWaveLinkMbps = false;
     pyrowaveCompatibilityError[0] = 0;
     useEnet = (AppVersionQuad[0] >= 5) && (AppVersionQuad[0] <= 7) && (AppVersionQuad[2] < 404);
     currentSeqNumber = 1;
@@ -1116,12 +1117,14 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
             pyrowaveDialect = pyro.dialect;
             NegotiatedPyroWaveExtendedFecBlocks = pyro.extendedFecBlocks;
             NegotiatedPyroWaveLegacyWire = pyro.legacyWire;
-            Limelog("Negotiated PyroWave dialect=%s bitstream=%s (%s, %s) packetSize=%d fecBlocks=%d%s\n",
+            NegotiatedPyroWaveLinkMbps = pyro.linkMbpsOffered;
+            Limelog("Negotiated PyroWave dialect=%s bitstream=%s (%s, %s) packetSize=%d fecBlocks=%d linkMbps=%d%s\n",
                     pyro.dialect == PYROWAVE_DIALECT_NATIVE_WIRE_V1 ? "native-wire-v1" : "record-framed",
                     PYROWAVE_BITSTREAM_ID,
                     pyroFormat & VIDEO_FORMAT_PYROWAVE_444 ? "4:4:4" : "4:2:0",
                     pyroFormat & VIDEO_FORMAT_PYROWAVE_HDR ? "HDR10/10-bit" : "SDR/8-bit", StreamConfig.packetSize,
                     NegotiatedPyroWaveExtendedFecBlocks ? PYROWAVE_EXTENDED_FEC_BLOCKS : 4,
+                    NegotiatedPyroWaveLinkMbps ? StreamConfig.pyrowaveLinkMbps : 0,
                     NegotiatedPyroWaveLegacyWire ? " (legacy capability bits)" : "");
         }
         else if ((StreamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&

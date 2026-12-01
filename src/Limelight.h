@@ -115,6 +115,14 @@ typedef struct _STREAM_CONFIGURATION {
     // when the host offers it with encryption; the rest of the stream does not
     // depend on it.
     bool enableMic;
+
+    // Speed in Mb/s of the client's wired Ethernet link to the host, or 0 when
+    // it is unknown or not wired (Wi-Fi, VPN). Sent only to a PyroWave host
+    // that offers x-ss-pyrowave.linkMbps; Pyroshine then sends each frame at a
+    // share of the slower wired link instead of across its bitrate window, so
+    // the frame's last packet arrives sooner. Never report a Wi-Fi speed: an
+    // access point cannot take a burst at it.
+    int pyrowaveLinkMbps;
 } STREAM_CONFIGURATION, *PSTREAM_CONFIGURATION;
 
 #define AUDIO_QUALITY_HOST_DEFAULT 0

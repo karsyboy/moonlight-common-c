@@ -464,6 +464,12 @@ static PSDP_OPTION getAttributesList(char*urlSafeAddr) {
                 // Only an echoed layout is used: the host keeps four blocks otherwise.
                 err |= addAttributeString(&optionHead, PYROWAVE_FEC_BLOCKS_ATTRIBUTE, PYROWAVE_EXTENDED_FEC_BLOCKS_VALUE);
             }
+            if (NegotiatedPyroWaveLinkMbps && StreamConfig.pyrowaveLinkMbps > 0 &&
+                StreamConfig.pyrowaveLinkMbps <= PYROWAVE_MAX_LINK_MBPS) {
+                // Only to a host that asked: it rejects a value it did not offer.
+                snprintf(payloadStr, sizeof(payloadStr), "%d", StreamConfig.pyrowaveLinkMbps);
+                err |= addAttributeString(&optionHead, PYROWAVE_LINK_MBPS_ATTRIBUTE, payloadStr);
+            }
         }
         else if (NegotiatedVideoFormat & (VIDEO_FORMAT_MASK_AV1 | VIDEO_FORMAT_MASK_MPEG2 | VIDEO_FORMAT_MASK_H263P)) {
             // Sunshine codec extensions use GameStream framing and shared wire identifiers.

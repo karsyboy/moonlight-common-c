@@ -39,6 +39,10 @@ static inline PYROWAVE_RECEIVE_LIMIT_STATUS LiPyroWaveReceiveLimitStatus(int64_t
 // The extended FEC block layout (up to 16 blocks per frame, see Video.h).
 #define PYROWAVE_FEC_BLOCKS_ATTRIBUTE "x-ss-pyrowave.fecBlocks"
 #define PYROWAVE_EXTENDED_FEC_BLOCKS_VALUE "16"
+// Offered as "1"; answered with the client's wired link speed in Mb/s.
+#define PYROWAVE_LINK_MBPS_ATTRIBUTE "x-ss-pyrowave.linkMbps"
+#define PYROWAVE_LINK_MBPS_OFFER "1"
+#define PYROWAVE_MAX_LINK_MBPS 1000000
 // Record clients' HDR 4:4:4 alias, among the legacy bits (see Limelight.h).
 #define SCM_PYROWAVE_RECORD_HDR444 0x04000000
 // x-nv-vqos[0].bitStreamFormat: 16 since the bits moved; 3 to a legacy host
@@ -54,6 +58,8 @@ typedef struct _PYROWAVE_NEGOTIATION {
     // The host advertises only the legacy capability bits: announce the legacy
     // bitStreamFormat.
     int legacyWire;
+    // The host takes the client's wired link speed in ANNOUNCE.
+    int linkMbpsOffered;
     const char* error;
 } PYROWAVE_NEGOTIATION;
 
@@ -94,15 +100,19 @@ static inline PYROWAVE_VIDEO_PROFILE LiPyroWaveProfile(int format) {
 }
 
 static inline PYROWAVE_NEGOTIATION LiNegotiatePyroWave(int formats, int modes, const char* sdp) {
-    PYROWAVE_NEGOTIATION n = {PYROWAVE_DIALECT_NONE, 0, 0, 0, NULL};
+    PYROWAVE_NEGOTIATION n = {PYROWAVE_DIALECT_NONE, 0, 0, 0, 0, NULL};
     if (!(formats & VIDEO_FORMAT_MASK_PYROWAVE) || !sdp) return n;
-    char version[32] = {0}, bitstream[32] = {0}, dialects[96] = {0}, profiles[128] = {0}, fecBlocks[16] = {0};
+    char version[32] = {0}, bitstream[32] = {0}, dialects[96] = {0}, profiles[128] = {0}, fecBlocks[16] = {0},
+         linkMbps[16] = {0};
     int v = LiSdpAttributeValue(sdp, "x-ss-pyrowave.version", version, sizeof(version));
     int b = LiSdpAttributeValue(sdp, "x-ss-pyrowave.bitstream", bitstream, sizeof(bitstream));
     int d = LiSdpAttributeValue(sdp, "x-ss-pyrowave.dialects", dialects, sizeof(dialects));
     int p = LiSdpAttributeValue(sdp, "x-ss-pyrowave.profiles", profiles, sizeof(profiles));
     int f = LiSdpAttributeValue(sdp, PYROWAVE_FEC_BLOCKS_ATTRIBUTE, fecBlocks, sizeof(fecBlocks));
-    if (v < 0 || b < 0 || d < 0 || p < 0 || f < 0) { n.error = "Duplicate or oversized PyroWave capability attribute"; return n; }
+    int l = LiSdpAttributeValue(sdp, PYROWAVE_LINK_MBPS_ATTRIBUTE, linkMbps, sizeof(linkMbps));
+    if (v < 0 || b < 0 || d < 0 || p < 0 || f < 0 || l < 0) { n.error = "Duplicate or oversized PyroWave capability attribute"; return n; }
+    // Another offer value is a newer host's extension: send nothing.
+    n.linkMbpsOffered = l && !strcmp(linkMbps, PYROWAVE_LINK_MBPS_OFFER);
     // Only the exact layout we implement is used. Another value is a layout of
     // a newer host; it keeps GameStream's four blocks rather than failing.
     n.extendedFecBlocks = f && !strcmp(fecBlocks, PYROWAVE_EXTENDED_FEC_BLOCKS_VALUE);

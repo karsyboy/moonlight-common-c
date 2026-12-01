@@ -23,7 +23,15 @@ shards, so large PyroWave frames lose most of their parity. When DESCRIBE offers
 dialect, and both sides use the extended layout: bits 0–1 and 2–3 carry the
 high two bits of each index, for up to sixteen blocks (`Video.h`). Any other
 offered value keeps four blocks; the layout is never inferred from packets.
-Frames of up to four blocks are byte-identical in both layouts. The RTP queue,
+Frames of up to four blocks are byte-identical in both layouts.
+
+When DESCRIBE offers `x-ss-pyrowave.linkMbps:1`, the client answers in ANNOUNCE
+with `STREAM_CONFIGURATION.pyrowaveLinkMbps`, the speed in Mb/s of its wired
+Ethernet route to the host, when the application set one (1–1000000); it sends
+nothing for 0, which the application uses for Wi-Fi and unknown routes. The
+host then sends frames at a share of the slower wired link instead of across
+their bitrate window (see Pyroshine's `docs/PYROWAVE.md`). Any other offered
+value sends nothing; the offer resets on each RTSP handshake. The RTP queue,
 Reed-Solomon recovery (which rewrites recovered headers with the same
 encoding) and the depacketizer read the negotiated layout, which resets on each
 RTSP handshake. Recovered and unrecoverable data packets are counted in

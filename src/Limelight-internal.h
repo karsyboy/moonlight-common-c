@@ -29,6 +29,8 @@ extern int NegotiatedVideoFormat;
 // the RTSP handshake when the host offered it; we echo it in ANNOUNCE.
 extern bool NegotiatedPyroWaveExtendedFecBlocks;
 extern bool NegotiatedPyroWaveLegacyWire;
+// The host offered x-ss-pyrowave.linkMbps in this handshake's DESCRIBE.
+extern bool NegotiatedPyroWaveLinkMbps;
 extern atomic_bool ConnectionInterrupted;
 extern bool HighQualitySurroundSupported;
 extern bool HighQualitySurroundEnabled;

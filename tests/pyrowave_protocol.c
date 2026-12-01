@@ -156,6 +156,19 @@ int main(void) {
         snprintf(sdp, sizeof(sdp), "%sa=x-ss-pyrowave.fecBlocks:16\r\na=x-ss-pyrowave.fecBlocks:16\r\n", both);
         assert(LiNegotiatePyroWave(VIDEO_FORMAT_PYROWAVE, modes, sdp).error);
     }
+    // The client link speed is sent only to a host that offers exactly "1".
+    {
+        char sdp[512];
+        assert(!LiNegotiatePyroWave(VIDEO_FORMAT_PYROWAVE, modes, both).linkMbpsOffered);
+        snprintf(sdp, sizeof(sdp), "%sa=x-ss-pyrowave.linkMbps:1\r\n", both);
+        PYROWAVE_NEGOTIATION n = LiNegotiatePyroWave(VIDEO_FORMAT_PYROWAVE, modes, sdp);
+        assert(n.format && n.linkMbpsOffered && !n.error);
+        snprintf(sdp, sizeof(sdp), "%sa=x-ss-pyrowave.linkMbps:2\r\n", both);
+        n = LiNegotiatePyroWave(VIDEO_FORMAT_PYROWAVE, modes, sdp);
+        assert(n.format && !n.linkMbpsOffered && !n.error); // A newer host's extension: send nothing.
+        snprintf(sdp, sizeof(sdp), "%sa=x-ss-pyrowave.linkMbps:1\r\na=x-ss-pyrowave.linkMbps:1\r\n", both);
+        assert(LiNegotiatePyroWave(VIDEO_FORMAT_PYROWAVE, modes, sdp).error);
+    }
     for (int hdr = 0; hdr <= 1; ++hdr) for (int c444 = 0; c444 <= 1; ++c444) {
         const int f = (c444 ? VIDEO_FORMAT_PYROWAVE_444 : VIDEO_FORMAT_PYROWAVE) | (hdr ? VIDEO_FORMAT_PYROWAVE_HDR : 0);
         PYROWAVE_NEGOTIATION n = LiNegotiatePyroWave(f, modes | SCM_PYROWAVE_RECORD_HDR444, records);
@@ -247,6 +260,22 @@ int main(void) {
         assert(!!strstr(payload, "a=x-ss-pyrowave.fecBlocks:16 \r\n") == (i >= 3));
         free(payload);
         NegotiatedPyroWaveExtendedFecBlocks = false;
+        // The wired link speed goes only to a host that offered to take it,
+        // only with PyroWave, and never as 0 (unknown or Wi-Fi).
+        StreamConfig.pyrowaveLinkMbps = 2500;
+        payload = getSdpPayloadForStreamConfig(14, &length);
+        assert(payload && !strstr(payload, "x-ss-pyrowave.linkMbps"));
+        free(payload);
+        NegotiatedPyroWaveLinkMbps = true;
+        payload = getSdpPayloadForStreamConfig(14, &length);
+        assert(payload);
+        assert(!!strstr(payload, "a=x-ss-pyrowave.linkMbps:2500 \r\n") == (i >= 3));
+        free(payload);
+        StreamConfig.pyrowaveLinkMbps = 0;
+        payload = getSdpPayloadForStreamConfig(14, &length);
+        assert(payload && !strstr(payload, "x-ss-pyrowave.linkMbps"));
+        free(payload);
+        NegotiatedPyroWaveLinkMbps = false;
     }
     test_reassembly();
     test_large_packet_count_reassembly();
