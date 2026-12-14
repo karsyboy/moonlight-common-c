@@ -66,6 +66,14 @@ H.263+. `LiNegotiatePyroWave` reads those legacy bits only once DESCRIBE has
 shown PyroWave's attributes, and then announces 3 (`NegotiatedPyroWaveLegacyWire`);
 `LiPyroWaveAdvertisedModes` maps either set for checks made before DESCRIBE.
 
+Upstream moonlight-common-c reserves other PyroWave values in `Limelight.h`:
+SCM `0x08000000`–`0x40000000` as four discrete modes (4:2:0, 4:4:4, HDR10
+4:2:0, HDR10 4:4:4), `VIDEO_FORMAT_PYROWAVE_HDR10_444` `0x08000000` and
+`bitStreamFormat` 100. Upstream negotiates none of them, and its `0x10000000`
+and `0x20000000` mean 4:4:4 and HDR10 where this fork means 4:2:0 and 4:4:4, so
+this fork keeps its own definitions. Moving to the upstream values is a wire
+change that Pyroshine and this library must make together.
+
 Configure CMake with `PYROWAVE_PROTOCOL_TESTS=ON` and
 `CONTROLLER_PROTOCOL_TESTS=ON`, then run CTest. Fixtures cover native preference,
 record profiles, invalid/duplicate/revision capabilities, complete opaque frame
