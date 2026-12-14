@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+// Platform.h defines NDEBUG unless LC_DEBUG; these checks must run.
+#undef NDEBUG
+#include <assert.h>
 
 #define EXPECT(condition, description) do { \
     if (!(condition)) { \
@@ -17,7 +20,7 @@
 #define PACKET_SIZE 64
 #define DATA_PACKETS 4
 #define DEADLINE_US 1000
-#define PYROWAVE_FORMAT (VIDEO_FORMAT_PYROWAVE | VIDEO_FORMAT_PYROWAVE_444)
+#define PYROWAVE_FORMAT VIDEO_FORMAT_PYROWAVE_444
 
 int AppVersionQuad[4] = {7, 1, 431, -1};
 STREAM_CONFIGURATION StreamConfig = {0};

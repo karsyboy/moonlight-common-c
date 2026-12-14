@@ -17,7 +17,7 @@ DECODER_RENDERER_CALLBACKS VideoCallbacks;
 AUDIO_RENDERER_CALLBACKS AudioCallbacks;
 int NegotiatedVideoFormat;
 bool NegotiatedPyroWaveExtendedFecBlocks;
-bool NegotiatedPyroWaveLegacyWire;
+int NegotiatedPyroWaveBitStreamFormat;
 bool NegotiatedPyroWaveLinkMbps;
 atomic_bool ConnectionInterrupted;
 bool HighQualitySurroundSupported;
@@ -301,7 +301,7 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
     memset(&LocalAddr, 0, sizeof(LocalAddr));
     NegotiatedVideoFormat = 0;
     NegotiatedPyroWaveExtendedFecBlocks = false;
-    NegotiatedPyroWaveLegacyWire = false;
+    NegotiatedPyroWaveBitStreamFormat = 0;
     NegotiatedPyroWaveLinkMbps = false;
     memcpy(&StreamConfig, streamConfig, sizeof(StreamConfig));
     RemoteAddrString = strdup(serverInfo->address);

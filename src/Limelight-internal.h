@@ -37,7 +37,8 @@ extern int NegotiatedVideoFormat;
 // The PyroWave extended FEC block layout (up to 16 blocks, see Video.h), set by
 // the RTSP handshake when the host offered it; we echo it in ANNOUNCE.
 extern bool NegotiatedPyroWaveExtendedFecBlocks;
-extern bool NegotiatedPyroWaveLegacyWire;
+// The x-nv-vqos[0].bitStreamFormat announced for PyroWave (see PyroWave.h).
+extern int NegotiatedPyroWaveBitStreamFormat;
 // The host offered x-ss-pyrowave.linkMbps in this handshake's DESCRIBE.
 extern bool NegotiatedPyroWaveLinkMbps;
 extern atomic_bool ConnectionInterrupted;

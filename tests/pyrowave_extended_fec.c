@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+// Platform.h defines NDEBUG unless LC_DEBUG; these checks must run.
+#undef NDEBUG
+#include <assert.h>
 
 #define PACKET_SIZE 24
 // RTP header and padding, NV header and an 8-byte payload, as Pyroshine sends.

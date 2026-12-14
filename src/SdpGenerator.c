@@ -351,8 +351,9 @@ static PSDP_OPTION getAttributesList(void) {
     err |= addAttributeString(&optionHead, "x-nv-video[0].videoEncoderSlicesPerFrame", payloadStr);
 
     if (NegotiatedVideoFormat & VIDEO_FORMAT_MASK_PYROWAVE) {
-        err |= addAttributeString(&optionHead, "x-nv-vqos[0].bitStreamFormat",
-                                  NegotiatedPyroWaveLegacyWire ? PYROWAVE_LEGACY_BITSTREAM_FORMAT : PYROWAVE_BITSTREAM_FORMAT);
+        snprintf(payloadStr, sizeof(payloadStr), "%d",
+                 NegotiatedPyroWaveBitStreamFormat ? NegotiatedPyroWaveBitStreamFormat : PYROWAVE_BITSTREAM_FORMAT);
+        err |= addAttributeString(&optionHead, "x-nv-vqos[0].bitStreamFormat", payloadStr);
         err |= addAttributeString(&optionHead, "x-ss-pyrowave.bitstream", PYROWAVE_BITSTREAM_ID);
         if (LiGetPyroWaveDialect() == PYROWAVE_DIALECT_RECORD_FRAMED) {
             err |= addAttributeString(&optionHead, "x-ss-pyrowave.dialect", "record-framed");

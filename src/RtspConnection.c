@@ -789,7 +789,7 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
     // Initialize global state
     pyrowaveDialect = PYROWAVE_DIALECT_NONE;
     NegotiatedPyroWaveExtendedFecBlocks = false;
-    NegotiatedPyroWaveLegacyWire = false;
+    NegotiatedPyroWaveBitStreamFormat = 0;
     NegotiatedPyroWaveLinkMbps = false;
     pyrowaveCompatibilityError[0] = 0;
     currentSeqNumber = 1;
@@ -891,16 +891,18 @@ int performRtspHandshake(PSERVER_INFORMATION serverInfo) {
             NegotiatedVideoFormat = pyroFormat;
             pyrowaveDialect = pyro.dialect;
             NegotiatedPyroWaveExtendedFecBlocks = pyro.extendedFecBlocks;
-            NegotiatedPyroWaveLegacyWire = pyro.legacyWire;
+            NegotiatedPyroWaveBitStreamFormat = pyro.bitStreamFormat;
             NegotiatedPyroWaveLinkMbps = pyro.linkMbpsOffered;
-            Limelog("Negotiated PyroWave dialect=%s bitstream=%s (%s, %s) packetSize=%d fecBlocks=%d linkMbps=%d%s\n",
+            Limelog("Negotiated PyroWave dialect=%s bitstream=%s (%s, %s) packetSize=%d fecBlocks=%d linkMbps=%d bitStreamFormat=%d (%s capability bits)\n",
                     pyro.dialect == PYROWAVE_DIALECT_NATIVE_WIRE_V1 ? "native-wire-v1" : "record-framed",
                     PYROWAVE_BITSTREAM_ID,
-                    pyroFormat & VIDEO_FORMAT_PYROWAVE_444 ? "4:4:4" : "4:2:0",
-                    pyroFormat & VIDEO_FORMAT_PYROWAVE_HDR ? "HDR10/10-bit" : "SDR/8-bit", StreamConfig.packetSize,
+                    pyroFormat & VIDEO_FORMAT_MASK_PYROWAVE_444 ? "4:4:4" : "4:2:0",
+                    pyroFormat & VIDEO_FORMAT_MASK_PYROWAVE_HDR10 ? "HDR10/10-bit" : "SDR/8-bit", StreamConfig.packetSize,
                     NegotiatedPyroWaveExtendedFecBlocks ? PYROWAVE_EXTENDED_FEC_BLOCKS : 4,
                     NegotiatedPyroWaveLinkMbps ? StreamConfig.pyrowaveLinkMbps : 0,
-                    NegotiatedPyroWaveLegacyWire ? " (legacy capability bits)" : "");
+                    NegotiatedPyroWaveBitStreamFormat,
+                    pyro.layout == PYROWAVE_SCM_LAYOUT_UPSTREAM ? "upstream" :
+                    pyro.layout == PYROWAVE_SCM_LAYOUT_FORK ? "Pyroshine 0.24" : "legacy");
         }
         else if ((StreamConfig.supportedVideoFormats & VIDEO_FORMAT_MASK_PYROWAVE) &&
                  !(StreamConfig.supportedVideoFormats & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265 | VIDEO_FORMAT_MASK_AV1))) {

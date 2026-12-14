@@ -21,8 +21,8 @@ static bool refresh_pending(void) {
 int main(void) {
     const int formats[] = {VIDEO_FORMAT_H264, VIDEO_FORMAT_H265, VIDEO_FORMAT_AV1_MAIN8,
         VIDEO_FORMAT_PYROWAVE, VIDEO_FORMAT_PYROWAVE_444,
-        VIDEO_FORMAT_PYROWAVE | VIDEO_FORMAT_PYROWAVE_HDR,
-        VIDEO_FORMAT_PYROWAVE_444 | VIDEO_FORMAT_PYROWAVE_HDR};
+        VIDEO_FORMAT_PYROWAVE_HDR10,
+        VIDEO_FORMAT_PYROWAVE_HDR10_444};
     AppVersionQuad[0] = 7;
     AppVersionQuad[1] = 1;
     AppVersionQuad[2] = 450;

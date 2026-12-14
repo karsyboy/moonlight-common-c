@@ -58,21 +58,33 @@ packet metadata. It is zero on native/conventional frames. Local PyroWave format
 bits must not be confused with Nonary's local bit assignments. HTTP HDR444
 translation depends on the negotiated dialect and terminates at this boundary.
 
-PyroWave's HTTP capability bits are `SCM_PYROWAVE` (`0x10000000`),
-`SCM_PYROWAVE_444` (`0x20000000`) and `SCM_PYROWAVE_HDR` (`0x40000000`), with
-`bitStreamFormat` 16. Before 2026-11 they were `0x00800000`, `0x01000000`,
-`0x02000000` and `bitStreamFormat` 3, which upstream now assigns to MPEG-2 and
-H.263+. `LiNegotiatePyroWave` reads those legacy bits only once DESCRIBE has
-shown PyroWave's attributes, and then announces 3 (`NegotiatedPyroWaveLegacyWire`);
-`LiPyroWaveAdvertisedModes` maps either set for checks made before DESCRIBE.
+PyroWave uses the values upstream moonlight-common-c reserves for it
+(`Limelight.h`): `ServerCodecModeSupport` bits `SCM_PYROWAVE` (`0x08000000`,
+4:2:0), `SCM_PYROWAVE_444` (`0x10000000`), `SCM_PYROWAVE_HDR10`
+(`0x20000000`, HDR10 4:2:0) and `SCM_PYROWAVE_HDR10_444` (`0x40000000`),
+the local formats `VIDEO_FORMAT_PYROWAVE*` (`0x01000000`–`0x08000000`, one
+per chroma/HDR mode) and `bitStreamFormat` 100. Hosts advertise PyroWave in
+one of three layouts, which `LiPyroWaveScmLayout` tells apart:
 
-Upstream moonlight-common-c reserves other PyroWave values in `Limelight.h`:
-SCM `0x08000000`–`0x40000000` as four discrete modes (4:2:0, 4:4:4, HDR10
-4:2:0, HDR10 4:4:4), `VIDEO_FORMAT_PYROWAVE_HDR10_444` `0x08000000` and
-`bitStreamFormat` 100. Upstream negotiates none of them, and its `0x10000000`
-and `0x20000000` mean 4:4:4 and HDR10 where this fork means 4:2:0 and 4:4:4, so
-this fork keeps its own definitions. Moving to the upstream values is a wire
-change that Pyroshine and this library must make together.
+| Layout | Bits | Hosts | `bitStreamFormat` |
+| --- | --- | --- | --- |
+| Upstream | bit 27 set | Pyroshine from 0.25 (every profile, or 4:2:0 alone), future upstream-layout hosts | 100 |
+| Fork | bits 28–30 without bit 27: `0x10000000` 4:2:0, `0x20000000` 4:4:4, `0x40000000` HDR10 for either chroma mode | Pyroshine up to 0.24 | 16 |
+| Legacy | `0x00800000` 4:2:0, `0x01000000` 4:4:4, `0x02000000` HDR10 (native hosts: either chroma mode), `0x04000000` record HDR10 4:4:4 | Vibepollo, Pyroshine with other profile sets | 3 |
+
+No fork-layout host sets bit 27, and every upstream-layout host with 4:2:0
+does. Pyroshine sends upstream's bits only where clients that read the fork
+layout (Pyrolight up to 6.2.15) take them correctly, and the legacy bits
+always. Upstream later gave the legacy `0x00800000` and `0x02000000` and
+`bitStreamFormat` 3 to MPEG-2 and H.263+, so `LiNegotiatePyroWave` reads
+legacy bits only once DESCRIBE has shown PyroWave's attributes.
+`LiPyroWaveAdvertisedModes` maps any layout to upstream's bits for checks made
+before DESCRIBE.
+
+`LiNegotiatePyroWave` announces the `bitStreamFormat` the host names in
+DESCRIBE (`a=x-ss-pyrowave.announceFormat:100`; an unknown value is ignored,
+a duplicate rejected), otherwise the layout's value from the table, and keeps
+it in `NegotiatedPyroWaveBitStreamFormat` for ANNOUNCE.
 
 Configure CMake with `PYROWAVE_PROTOCOL_TESTS=ON` and
 `CONTROLLER_PROTOCOL_TESTS=ON`, then run CTest. Fixtures cover native preference,
