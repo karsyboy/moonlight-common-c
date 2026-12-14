@@ -22,6 +22,7 @@
 int AppVersionQuad[4] = {7, 1, 431, -1};
 STREAM_CONFIGURATION StreamConfig = {0};
 CONNECTION_LISTENER_CALLBACKS ListenerCallbacks = {0};
+LiLogMessage LogMessageCb;
 int NegotiatedVideoFormat = PYROWAVE_FORMAT;
 bool NegotiatedPyroWaveExtendedFecBlocks;
 

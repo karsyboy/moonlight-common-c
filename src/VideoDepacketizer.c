@@ -115,7 +115,13 @@ void initializeVideoDepacketizer(int pktSize) {
     atomic_store_explicit(&idrFrameProcessed, false, memory_order_relaxed);
     pyrowaveCriticalPackets = 0;
     extendedFecBlocks = NegotiatedPyroWaveExtendedFecBlocks;
+#ifdef LC_FUZZING
+    // Fuzzing can feed arbitrary out-of-order frame numbers, so always require
+    // a full IDR frame on frame loss rather than issuing RFI ranges.
+    strictIdrFrameWait = true;
+#else
     strictIdrFrameWait = !isReferenceFrameInvalidationEnabled();
+#endif
 }
 
 // Free the NAL chain
@@ -482,7 +488,7 @@ static void skipToNextNal(PBUFFER_DESC buffer) {
     skipToNextNalOrEnd(buffer);
 
     // If we skipped all the data, something has gone horribly wrong
-    LC_ASSERT(buffer->length > 0);
+    LC_ASSERT_VT(buffer->length > 0);
 }
 
 static bool isIdrFrameStart(PBUFFER_DESC buffer) {
@@ -962,7 +968,7 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
     if (firstPacket && currentPos.length > 0) {
         // Parse the frame type from the header
         LC_ASSERT_VT(currentPos.length >= 4);
-        if (APP_VERSION_AT_LEAST(7, 1, 350) && currentPos.length >= 4) {
+        if (currentPos.length >= 4) {
             switch (currentPos.data[currentPos.offset + 3]) {
             case 1: // Normal P-frame
                 break;
@@ -991,14 +997,6 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
                 Limelog("Unrecognized frame type: %d", currentPos.data[currentPos.offset + 3]);
                 LC_ASSERT_VT(false);
                 break;
-            }
-        }
-        else {
-            // Hope for the best with older servers
-            if (waitingForRefInvalFrame) {
-                connectionDetectedFrameLoss(startFrameNumber, frameIndex - 1);
-                waitingForRefInvalFrame = false;
-                waitingForNextSuccessfulFrame = false;
             }
         }
 
@@ -1050,8 +1048,8 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
                 frameHeaderSize = 41;
             }
         }
-        else if (APP_VERSION_AT_LEAST(7, 1, 415)) {
-            // [7.1.415, 7.1.446) uses 2 different header lengths based on the first byte:
+        else {
+            // [7.1.431, 7.1.446) uses 2 different header lengths based on the first byte:
             // 0x01 indicates an 8 byte header
             // 0x81 indicates a 24 byte header
             if (currentPos.data[0] == 0x01) {
@@ -1061,22 +1059,6 @@ static void processRtpPayloadLocked(PNV_VIDEO_PACKET videoPacket, int length,
                 LC_ASSERT_VT(currentPos.data[0] == (char)0x81);
                 frameHeaderSize = 24;
             }
-        }
-        else if (APP_VERSION_AT_LEAST(7, 1, 350)) {
-            // [7.1.350, 7.1.415) should use the 8 byte header again
-            frameHeaderSize = 8;
-        }
-        else if (APP_VERSION_AT_LEAST(7, 1, 320)) {
-            // [7.1.320, 7.1.350) should use the 12 byte frame header
-            frameHeaderSize = 12;
-        }
-        else if (APP_VERSION_AT_LEAST(5, 0, 0)) {
-            // [5.x, 7.1.320) should use the 8 byte header
-            frameHeaderSize = 8;
-        }
-        else {
-            // Other versions don't have a frame header at all
-            frameHeaderSize = 0;
         }
 
         LC_ASSERT_VT(currentPos.length >= frameHeaderSize);
@@ -1278,7 +1260,12 @@ void notifyFrameLost(unsigned int frameNumber, bool speculative) {
     PltLockMutex(&stateLock);
 
     // We may not invalidate frames that we've already received
-    LC_ASSERT(frameNumber >= startFrameNumber);
+    LC_ASSERT_VT(!isBefore32(frameNumber, startFrameNumber));
+
+    // If the previous frame was malformed and never sent FLAG_EOF, clear
+    // decodingFrame before dropping frame state at this frame boundary.
+    LC_ASSERT_VT(!decodingFrame);
+    decodingFrame = false;
 
     // Drop state and determine if we need an IDR frame or if RFI is okay
     dropFrameState();

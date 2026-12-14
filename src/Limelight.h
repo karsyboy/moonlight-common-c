@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,6 +35,17 @@ extern "C" {
 #define ENCFLG_AUDIO 0x00000001
 #define ENCFLG_VIDEO 0x00000002
 #define ENCFLG_ALL   0xFFFFFFFF
+
+// This is a vprintf-style logging callback that is invoked for any internal
+// log messages. It can be invoked concurrently on multiple threads.
+typedef void(*LiLogMessage)(const char* format, ...);
+
+// This function sets a logging callback to be used for any internal library
+// log messages. If this function isn't called (or a null callback is passed),
+// messages will be printed to stdout.
+//
+// This function must not be called concurrently with other library functions.
+void LiSetLoggingCallback(LiLogMessage logCallback);
 
 // This function returns a string that you SHOULD append to the /launch and /resume
 // query parameter string. This is used to enable certain extended functionality
@@ -297,6 +309,10 @@ const char* LiGetPyroWaveCompatibilityError(void);
 #define VIDEO_FORMAT_MASK_YUV444 (0x0000CC04 | VIDEO_FORMAT_PYROWAVE_444)
 #define VIDEO_FORMAT_MASK_HDR (VIDEO_FORMAT_MASK_10BIT | VIDEO_FORMAT_PYROWAVE_HDR)
 
+// x-ss-video[0].pyrowaveFeatures bits (0x2 was used previously and is not reused)
+#define PYROWAVE_FEATURE_RECORD_FRAMING 0x1
+#define PYROWAVE_FEATURE_COMPRESSION    0x8
+
 // If set in the renderer capabilities field, this flag will cause audio/video data to
 // be submitted directly from the receive thread. This should only be specified if the
 // renderer is non-blocking. This flag is valid on both audio and video renderers.
@@ -486,22 +502,18 @@ typedef void(*ConnListenerConnectionTerminated)(int errorCode);
 
 // This error is passed to ConnListenerConnectionTerminated() if the stream ends
 // very soon after starting due to a graceful termination from the host. Usually
-// this seems to happen if DRM protected content is on-screen (pre-GFE 3.22), or
-// another issue that prevents the encoder from being able to capture video successfully.
+// this happens if an issue prevents the encoder from being able to capture video
+// successfully.
 #define ML_ERROR_UNEXPECTED_EARLY_TERMINATION -102
 
 // This error is passed to ConnListenerConnectionTerminated() if the stream ends
-// due to a protected content error from the host. This value is supported on GFE 3.22+.
+// due to a protected content error from the host.
 #define ML_ERROR_PROTECTED_CONTENT -103
 
 // This error is passed to ConnListenerConnectionTerminated() if the stream ends
 // due a frame conversion error. This is most commonly due to an incompatible
-// desktop resolution and streaming resolution with HDR enabled. This value is
-// supported on GFE 3.22+.
+// desktop resolution and streaming resolution with HDR enabled.
 #define ML_ERROR_FRAME_CONVERSION -104
-
-// This callback is invoked to log debug message
-typedef void(*ConnListenerLogMessage)(const char* format, ...);
 
 // This callback is invoked to rumble a gamepad. The rumble effect values
 // set in this callback are expected to persist until a future call sets a
@@ -550,7 +562,6 @@ typedef struct _CONNECTION_LISTENER_CALLBACKS {
     ConnListenerStageFailed stageFailed;
     ConnListenerConnectionStarted connectionStarted;
     ConnListenerConnectionTerminated connectionTerminated;
-    ConnListenerLogMessage logMessage;
     ConnListenerRumble rumble;
     ConnListenerConnectionStatusUpdate connectionStatusUpdate;
     ConnListenerSetHdrMode setHdrMode;
@@ -588,6 +599,10 @@ void LiInitializeConnectionCallbacks(PCONNECTION_LISTENER_CALLBACKS clCallbacks)
 #define SCM_PYROWAVE_LEGACY_444 0x01000000
 #define SCM_PYROWAVE_LEGACY_HDR 0x02000000
 
+// Upstream moonlight-common-c reserves different PyroWave values (SCM
+// 0x08000000-0x40000000 as four discrete modes, VIDEO_FORMAT 0x08000000 for
+// HDR10 4:4:4, bitStreamFormat 100). Nothing upstream negotiates them yet;
+// this fork keeps the values Pyroshine uses until host and client move together.
 #define SCM_MASK_PYROWAVE (SCM_PYROWAVE | SCM_PYROWAVE_444 | SCM_PYROWAVE_HDR)
 #define SCM_MASK_PYROWAVE_LEGACY (SCM_PYROWAVE_LEGACY | SCM_PYROWAVE_LEGACY_444 | SCM_PYROWAVE_LEGACY_HDR)
 
@@ -643,8 +658,7 @@ void LiInterruptConnection(void);
 const char* LiGetStageName(int stage);
 
 // This function returns an estimate of the current RTT to the host PC obtained via ENet
-// protocol statistics. This function will fail if the current GFE version does not use
-// ENet for the control stream (very old versions), or if the ENet peer is not connected.
+// protocol statistics. This function will fail if the ENet peer is not connected.
 // This function may only be called between LiStartConnection() and LiStopConnection().
 bool LiGetEstimatedRttInfo(uint32_t* estimatedRtt, uint32_t* estimatedRttVariance);
 
@@ -652,8 +666,6 @@ bool LiGetEstimatedRttInfo(uint32_t* estimatedRtt, uint32_t* estimatedRttVarianc
 int LiSendMouseMoveEvent(short deltaX, short deltaY);
 
 // This function queues a mouse position update event to be sent to the remote server.
-// This functionality is only reliably supported on GFE 3.20 or later. Earlier versions
-// may not position the mouse correctly.
 //
 // Absolute mouse motion doesn't work in many games, so this mode should not be the default
 // for mice when streaming. It may be desirable as the default touchscreen behavior when
@@ -827,8 +839,7 @@ int LiSendControllerEvent(int buttonFlags, unsigned char leftTrigger, unsigned c
 
 // This function queues a controller event to be sent to the remote server. The controllerNumber
 // parameter is a zero-based index of which controller this event corresponds to. The largest legal
-// controller number is 3 for GFE hosts and 15 for Sunshine hosts. On generation 3 servers (GFE 2.1.x),
-// these will be sent as controller 0 regardless of the controllerNumber parameter.
+// controller number is 3 for GFE hosts and 15 for Sunshine hosts.
 //
 // The activeGamepadMask parameter is a bitfield with bits set for each controller present.
 // On GFE, activeGamepadMask is limited to a maximum of 4 bits (0xF).
@@ -1109,6 +1120,91 @@ bool LiIsMicrophoneStreamActive(void);
 // stop calling it. Returns the bytes sent, or a negative value when the
 // stream is not active or the send failed. May be called from any thread.
 int LiSendMicrophoneOpusData(const unsigned char* opusData, int opusLength);
+
+// This function returns a pairing PIN string. It must be freed by calling LiFreePairingPin().
+char* LiGeneratePairingPin(void);
+void LiFreePairingPin(char* pin);
+
+typedef struct _PAIRING_CONTEXT PAIRING_CONTEXT, *PPAIRING_CONTEXT;
+
+typedef struct _PAIRING_CONFIG {
+    const char* pin;
+    const char* clientCertPem;
+    const char* clientKeyPem;
+
+    const char* uniqueId;         // Optional; must be alphanumeric if provided
+    // Optional; falls back to the default device name if omitted or not URL-safe ASCII
+    const char* clientDeviceName;
+
+    // Optional; if provided, skips the initial /serverinfo request.
+    // Skipping /serverinfo also skips GFE MJOLNIR detection, so callers providing
+    // appVersion must pass the appropriate uniqueId for GFE vs Sunshine.
+    const char* appVersion;
+} PAIRING_CONFIG, *PPAIRING_CONFIG;
+
+PPAIRING_CONTEXT LiAllocatePairingContext(const PAIRING_CONFIG* config);
+void LiFreePairingContext(PPAIRING_CONTEXT ctx);
+
+typedef struct _HTTP_REQUEST_DATA {
+    // Relative request path including leading '/' (e.g., "/serverinfo", "/pair", "/unpair")
+    const char* path;
+
+    // URL-encoded query string without leading '?' (may be NULL if empty)
+    const char* query;
+
+    // If true, send over HTTPS to the host's HTTPS port using mTLS and the
+    // pinned certificate from unverifiedCertPem. If false, send over HTTP to
+    // the host's HTTP port.
+    bool useHttps;
+
+    // When populated on an HTTPS request (useHttps == true), the client
+    // should temporarily pin this cert for TLS verification of the request.
+    // It should NOT permanently trust this cert until pairing completes
+    // with LI_PS_OK.
+    //
+    // For all HTTPS requests, the client must also present its own
+    // client certificate and private key (mTLS).
+    const char* unverifiedCertPem;
+
+    // Request timeout in milliseconds (0 indicates no timeout, e.g.
+    // while waiting for user PIN entry on the host).
+    uint32_t timeoutMs;
+
+    // HTTP POST if postBody is populated, otherwise HTTP GET
+    const char* contentType;
+    const uint8_t* postBody;
+    size_t postBodyLength;
+} HTTP_REQUEST_DATA, *PHTTP_REQUEST_DATA;
+
+// Negative status values are terminal
+#define LI_PS_OK                   0
+#define LI_PS_SEND_REQ             1
+#define LI_PS_FAILED              -1
+#define LI_PS_INCORRECT_PIN       -2
+#define LI_PS_CRYPTO_ERROR        -3
+#define LI_PS_INVALID_RESP        -4
+#define LI_PS_MISSING_RESP        -5
+#define LI_PS_ALREADY_IN_PROGRESS -6
+#define LI_PS_SERVER_ERROR        -7
+
+// This function runs the pairing state machine.
+//
+// It should be invoked until it returns LI_PS_OK or a negative error status.
+//
+// When LI_PS_SEND_REQ is returned, nextRequest is populated with an HTTP
+// request that must be sent to the host. When nextRequest is no longer
+// needed, it must be freed with LiFreeHttpRequestData(). The body of the
+// previous response (if any) should be passed as prevBody/prevBodyLength.
+//
+// If a request fails due to a transport/network error or mid-session
+// cancellation, callers should pass NULL, 0 as prevBody, prevBodyLength
+// (which emits an /unpair cleanup request if pairing has already started on
+// the host, or returns LI_PS_MISSING_RESP directly). Transport errors on
+// /unpair cleanup requests can be ignored by calling LiNextPairingStep() with
+// NULL, 0 to obtain the terminal status.
+int LiNextPairingStep(PPAIRING_CONTEXT ctx, PHTTP_REQUEST_DATA* nextRequest, const uint8_t* prevBody, size_t prevBodyLength);
+
+void LiFreeHttpRequestData(PHTTP_REQUEST_DATA data);
 
 #ifdef __cplusplus
 }

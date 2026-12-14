@@ -22,7 +22,6 @@ void RtpvInitializeQueue(PRTP_VIDEO_QUEUE queue) {
     memset(queue, 0, sizeof(*queue));
 
     queue->currentFrameNumber = 1;
-    queue->multiFecCapable = APP_VERSION_AT_LEAST(7, 1, 431);
     queue->extendedFecBlocks = NegotiatedPyroWaveExtendedFecBlocks;
 }
 
@@ -246,20 +245,13 @@ static int reconstructFrame(PRTP_VIDEO_QUEUE queue) {
 
 #ifdef FEC_VALIDATION_MODE
     // If FEC is disabled or unsupported for this frame, we must bail early here.
-    if ((queue->fecPercentage == 0 || AppVersionQuad[0] < 5) &&
+    if (queue->fecPercentage == 0 &&
             queue->receivedDataPackets == queue->bufferDataPackets) {
 #else
     if (queue->receivedDataPackets == queue->bufferDataPackets) {
 #endif
         // We've received a full frame with no need for FEC.
         return 0;
-    }
-
-    if (AppVersionQuad[0] < 5) {
-        // Our FEC recovery code doesn't work properly until Gen 5
-        Limelog("FEC recovery not supported on Gen %d servers\n",
-                AppVersionQuad[0]);
-        return -1;
     }
 
     reed_solomon* rs = NULL;
@@ -393,7 +385,7 @@ cleanup_packets:
                     LC_ASSERT_VT(nvPacket->extraFlags == droppedNvPacket->extraFlags);
                     LC_ASSERT_VT(nvPacket->frameIndex == droppedNvPacket->frameIndex);
                     LC_ASSERT_VT(nvPacket->streamPacketIndex == droppedNvPacket->streamPacketIndex);
-                    LC_ASSERT_VT(!queue->multiFecCapable || nvPacket->multiFecBlocks == droppedNvPacket->multiFecBlocks);
+                    LC_ASSERT_VT(nvPacket->multiFecBlocks == droppedNvPacket->multiFecBlocks);
 
                     // Check the data itself - use memcmp() and only loop if an error is detected
                     if (memcmp(nvPacket + 1, droppedNvPacket + 1, droppedDataLength)) {
@@ -780,14 +772,6 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
     nvPacket->frameIndex = LE32(nvPacket->frameIndex);
     nvPacket->fecInfo = LE32(nvPacket->fecInfo);
 
-    // For legacy servers, we'll fixup the reserved data so that it looks like
-    // it's a single FEC frame from a multi-FEC capable server. This allows us
-    // to make our parsing logic simpler.
-    if (!queue->multiFecCapable) {
-        nvPacket->multiFecFlags = 0x10;
-        nvPacket->multiFecBlocks = 0x00;
-    }
-
 #ifndef LC_FUZZING
     if (isBefore32(nvPacket->frameIndex, queue->currentFrameNumber)) {
         // Reject frames behind our current frame number
@@ -800,6 +784,17 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
 
     if (nvPacket->frameIndex == queue->currentFrameNumber && fecCurrentBlockNumber < queue->multiFecCurrentBlockNumber) {
         // Reject FEC blocks behind our current block number
+        return RTPF_RET_REJECTED;
+    }
+
+    uint32_t bufferDataPackets = (nvPacket->fecInfo & 0xFFC00000) >> 22;
+    uint32_t fecPercentage = (nvPacket->fecInfo & 0xFF0) >> 4;
+    uint32_t bufferParityPackets = (bufferDataPackets * fecPercentage + 99) / 100;
+    if (bufferParityPackets > 0 && bufferDataPackets + bufferParityPackets > RS8_DATA_SHARDS_MAX) {
+        atomic_fetch_add_explicit(&queue->stats.packetCountFecInvalid, 1, memory_order_relaxed);
+        Limelog("Rejecting video packet with invalid FEC shard count: %u + %u > %u\n",
+                bufferDataPackets, bufferParityPackets, RS8_DATA_SHARDS_MAX);
+        LC_ASSERT_VT(false);
         return RTPF_RET_REJECTED;
     }
 
@@ -914,7 +909,7 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         // The check here looks weird, but that's because we increment the frame number
         // after successfully processing a frame.
         if (queue->currentFrameNumber != nvPacket->frameIndex) {
-            LC_ASSERT_VT(queue->currentFrameNumber < nvPacket->frameIndex);
+            LC_ASSERT_VT(isBefore32(queue->currentFrameNumber, nvPacket->frameIndex));
 
             // If the frame immediately preceding this one was lost, we may have already
             // reported it using our speculative RFI logic. Don't report it again.
@@ -941,9 +936,9 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
         queue->missingPackets = 0;
         queue->useFastQueuePath = true;
         queue->reportedLostFrame = false;
-        queue->bufferDataPackets = (nvPacket->fecInfo & 0xFFC00000) >> 22;
-        queue->fecPercentage = (nvPacket->fecInfo & 0xFF0) >> 4;
-        queue->bufferParityPackets = (queue->bufferDataPackets * queue->fecPercentage + 99) / 100;
+        queue->bufferDataPackets = bufferDataPackets;
+        queue->fecPercentage = fecPercentage;
+        queue->bufferParityPackets = bufferParityPackets;
         queue->bufferFirstParitySequenceNumber = U16(queue->bufferLowestSequenceNumber + queue->bufferDataPackets);
         queue->bufferHighestSequenceNumber = U16(queue->bufferFirstParitySequenceNumber + queue->bufferParityPackets - 1);
         queue->multiFecCurrentBlockNumber = fecCurrentBlockNumber;
@@ -961,10 +956,6 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
     LC_ASSERT_VT(!queue->fecPercentage || U16(packet->sequenceNumber - fecIndex) == queue->bufferLowestSequenceNumber);
     LC_ASSERT_VT((nvPacket->fecInfo & 0xFF0) >> 4 == queue->fecPercentage);
     LC_ASSERT_VT((nvPacket->fecInfo & 0xFFC00000) >> 22 == queue->bufferDataPackets);
-
-    // Verify that the legacy non-multi-FEC compatibility code works
-    LC_ASSERT_VT(queue->multiFecCapable || fecCurrentBlockNumber == 0);
-    LC_ASSERT_VT(queue->multiFecCapable || queue->multiFecLastBlockNumber == 0);
 
     // Multi-block FEC details must remain the same within a single frame
     LC_ASSERT_VT(fecCurrentBlockNumber == queue->multiFecCurrentBlockNumber);
